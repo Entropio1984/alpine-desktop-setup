@@ -1674,31 +1674,47 @@ detect_target_user() {
 # ------------------------------------------------------------------------------
 # BLOQUE 11: Applets de red y audio (enrutamiento dinámico según DE)
 # ------------------------------------------------------------------------------
-# Servidor de audio: PulseAudio o PipeWire.
+# Servidor de audio: PulseAudio, como Alpine (Julian, 2026-12-09).
 # En Alpine, "pulseaudio" es tambien un nombre VIRTUAL: lo provee el
-# paquete real pulseaudio (prioridad mas alta) y pipewire-pulse. Los dos
-# se excluyen entre si (apk instala solo uno). Por eso el script ya no
-# fuerza PulseAudio: si el sistema ya tiene un servidor, lo respeta; asi,
-# si algun dia Alpine cambia el predeterminado a PipeWire, el script no
-# lo revierte.
-#   - pipewire-pulse instalado      -> PipeWire.
-#   - pulseaudio (real) instalado    -> PulseAudio (hoy, lo que instala
-#     setup-desktop con Plasma; PipeWire corre igual al lado, para
-#     compartir pantalla, y coordinan el uso de la tarjeta).
-#   - ninguno: Plasma o GNOME -> PipeWire (su ecosistema ya lo usa);
-#     Xfce, MATE, LXQt o sin escritorio -> PulseAudio.
+# paquete real pulseaudio (provider_priority=10) y pipewire-pulse (1).
+# Los dos se excluyen entre si (apk instala solo uno). Cada vez que apk
+# recalcula (un "apk upgrade") elige el real, por la prioridad: es lo que
+# Alpine pone con Plasma (plasma-pa depende de "pulseaudio"). Si la
+# instalacion quedaba con pipewire-pulse, la primera actualizacion la
+# cambiaba sola a PulseAudio (GT 740 con Lazaro, 2026-12-09). Y desde
+# Alpine 3.25 (pipewire 1.6.12-r2) PipeWire ya no arranca solo al entrar
+# (se quito /usr/libexec/pipewire-launcher y su autoarranque XDG): hace
+# falta activarlo como servicio de usuario de OpenRC para cada usuario.
+# PulseAudio si arranca solo (autoarranque XDG, y "pulseaudio --start"
+# en Sway). Por eso: PulseAudio en todos los escritorios, y PipeWire solo
+# si alguien lo pidio a mano (pipewire-pulse en /etc/apk/world).
 AUDIO_SERVER=""
 choose_audio_server() {
-    if pkg_installed pipewire-pulse; then
-        AUDIO_SERVER="pipewire"
-    elif pkg_installed pulseaudio; then
-        AUDIO_SERVER="pulseaudio"
-    elif [ "$DE_PLASMA" = "yes" ] || [ "$DE_GNOME" = "yes" ]; then
+    if grep -qx 'pipewire-pulse' /etc/apk/world 2>/dev/null; then
         AUDIO_SERVER="pipewire"
     else
         AUDIO_SERVER="pulseaudio"
     fi
     log_info "Servidor de audio: $AUDIO_SERVER"
+}
+
+# Si apk cumplio "pulseaudio" con pipewire-pulse (pasa al instalar, aunque
+# el real tiene mas prioridad), se cambia al PulseAudio real: sin eso la
+# sesion queda sin servidor de audio hasta la primera actualizacion, que
+# lo cambia igual. "!pipewire-pulse" en /etc/apk/world le dice a apk que
+# no lo vuelva a elegir; quien quiera PipeWire lo quita con
+# "doas apk add pipewire-pulse" (apk avisa del conflicto) o editando
+# /etc/apk/world.
+pulseaudio_real() {
+    pkg_installed pipewire-pulse || return 0
+    log_info "apk eligio pipewire-pulse para 'pulseaudio'; se cambia al PulseAudio real."
+    _pa_rc=0
+    apk_add '!pipewire-pulse' pulseaudio pulseaudio-alsa >>"$LOG_FILE" 2>&1 || _pa_rc=$?
+    if [ "$_pa_rc" -eq 0 ] && ! pkg_installed pipewire-pulse; then
+        log_ok "PulseAudio instalado en lugar de pipewire-pulse."
+    else
+        log_warn "No se pudo cambiar a PulseAudio ahora (codigo $_pa_rc); la proxima actualizacion del sistema lo hace."
+    fi
 }
 
 # El plugin de volumen de XFCE no aparece solo: el panel que XFCE crea
@@ -1783,6 +1799,7 @@ setup_applets() {
         fi
     else
         install_pkgs pulseaudio pulseaudio-alsa
+        pulseaudio_real
     fi
 
     log_info "Inyectando applets de interfaz específicos..."
