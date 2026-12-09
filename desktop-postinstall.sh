@@ -1690,7 +1690,8 @@ detect_target_user() {
 # si alguien lo pidio a mano (pipewire-pulse en /etc/apk/world).
 AUDIO_SERVER=""
 choose_audio_server() {
-    if grep -qx 'pipewire-pulse' /etc/apk/world 2>/dev/null; then
+    # Tambien con version o repositorio (pipewire-pulse>=1.6, pipewire-pulse@edge).
+    if grep -Eq '^pipewire-pulse([<>=~@].*)?$' /etc/apk/world 2>/dev/null; then
         AUDIO_SERVER="pipewire"
     else
         AUDIO_SERVER="pulseaudio"
@@ -1702,16 +1703,18 @@ choose_audio_server() {
 # el real tiene mas prioridad), se cambia al PulseAudio real: sin eso la
 # sesion queda sin servidor de audio hasta la primera actualizacion, que
 # lo cambia igual. "!pipewire-pulse" en /etc/apk/world le dice a apk que
-# no lo vuelva a elegir; quien quiera PipeWire lo quita con
-# "doas apk add pipewire-pulse" (apk avisa del conflicto) o editando
-# /etc/apk/world.
+# no lo vuelva a elegir; quien quiera PipeWire lo pide con
+# "doas apk add pipewire-pulse": apk reemplaza la entrada del mismo
+# nombre en /etc/apk/world, y desde entonces el script lo respeta.
 pulseaudio_real() {
     pkg_installed pipewire-pulse || return 0
     log_info "apk eligio pipewire-pulse para 'pulseaudio'; se cambia al PulseAudio real."
     _pa_rc=0
     apk_add '!pipewire-pulse' pulseaudio pulseaudio-alsa >>"$LOG_FILE" 2>&1 || _pa_rc=$?
-    if [ "$_pa_rc" -eq 0 ] && ! pkg_installed pipewire-pulse; then
+    if [ "$_pa_rc" -ne 124 ] && ! pkg_installed pipewire-pulse; then
         log_ok "PulseAudio instalado en lugar de pipewire-pulse."
+        # Cambiado, pero apk termino con error: fallo solo un paso final.
+        [ "$_pa_rc" -eq 0 ] || reparar_pasos_finales
     else
         log_warn "No se pudo cambiar a PulseAudio ahora (codigo $_pa_rc); la proxima actualizacion del sistema lo hace."
     fi

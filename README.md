@@ -255,7 +255,7 @@ Instala NetworkManager y **PulseAudio** en todos los escritorios, como Alpine:
 
 - En Alpine, el nombre `pulseaudio` lo cumplen dos paquetes que se excluyen entre sí: el PulseAudio real (prioridad 10) y `pipewire-pulse` (prioridad 1). Cada vez que `apk` recalcula, por ejemplo en una actualización, elige el real; es también lo que Alpine pone con Plasma. Usar PulseAudio hace que las actualizaciones lo mantengan en vez de cambiarlo.
 - Si al instalar `apk` eligió `pipewire-pulse` (pasó en una instalación de Lázaro Linux sin internet), el script lo cambia al PulseAudio real y deja `!pipewire-pulse` en `/etc/apk/world` para que no vuelva.
-- Si alguien pidió PipeWire a mano (`pipewire-pulse` en `/etc/apk/world`), se respeta.
+- Si alguien pidió PipeWire a mano (`pipewire-pulse` en `/etc/apk/world`, también con versión), se respeta. Para pedirlo después: `doas apk add pipewire-pulse`, que reemplaza el `!pipewire-pulse`.
 
 Desde Alpine 3.25 PipeWire ya no arranca solo al iniciar sesión: Alpine quitó su lanzador automático y hay que activarlo como servicio de usuario de OpenRC (`rc-update -U add pipewire`, `wireplumber` y `pipewire-pulse`, para cada usuario). Si se eligió PipeWire a mano y falta el lanzador, el log indica cómo activarlo.
 
