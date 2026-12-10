@@ -3975,8 +3975,17 @@ if [ -s "$candado" ] && kill -0 "$(cat "$candado")" 2>/dev/null; then exit 0; fi
         echo "== $(date '+%F %T') intento $intento: $(tr '\n' ' ' < "$lista")" >>"$log"
         if flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo >>"$log" 2>&1; then
             for app in $(cat "$lista"); do
-                if nice -n 10 flatpak install -y --noninteractive flathub "$app" >>"$log" 2>&1; then
+                salida=$(nice -n 10 flatpak install -y --noninteractive flathub "$app" 2>&1)
+                rc=$?
+                printf '%s\n' "$salida" >>"$log"
+                if [ "$rc" -eq 0 ]; then
                     echo "== $(date '+%F %T') instalada: $app" >>"$log"
+                    grep -vx "$app" "$lista" > "$lista.tmp"; mv -f "$lista.tmp" "$lista"
+                # Flathub no la tiene (p. ej. la pieza GL.nvidia de una
+                # version del controlador que no publico): reintentarla en
+                # cada encendido no sirve de nada.
+                elif printf '%s\n' "$salida" | grep -qiE 'nothing matches|no remote refs found|not found in remote|no such ref'; then
+                    echo "== $(date '+%F %T') Flathub no tiene $app: se quita de la lista" >>"$log"
                     grep -vx "$app" "$lista" > "$lista.tmp"; mv -f "$lista.tmp" "$lista"
                 fi
             done
