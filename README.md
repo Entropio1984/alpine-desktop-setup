@@ -251,14 +251,13 @@ Lo que el usuario elija después en la configuración del escritorio tiene prior
 Identifica al usuario real (no root) para aplicarle el idioma y los grupos más adelante. Lo busca en este orden: `--usuario`, `$DOAS_USER` (quien ejecutó `doas`), `logname` y, si nada de eso sirve (por ejemplo, con `--destino` o al arrancar), el único usuario normal del sistema, si hay solo uno. Si no lo encuentra, los bloques que lo necesitan avisan y siguen.
 
 ### Bloque 11 — `setup_applets`
-Instala NetworkManager y un servidor de audio:
+Instala NetworkManager y **PulseAudio** en todos los escritorios, como Alpine:
 
-- Si el sistema ya tiene **PipeWire** (`pipewire-pulse`) o **PulseAudio**, lo respeta.
-- Si no tiene ninguno: PipeWire en Plasma y GNOME; PulseAudio en XFCE, MATE, LXQt y Sway.
+- En Alpine, el nombre `pulseaudio` lo cumplen dos paquetes que se excluyen entre sí: el PulseAudio real (prioridad 10) y `pipewire-pulse` (prioridad 1). Cada vez que `apk` recalcula, por ejemplo en una actualización, elige el real; es también lo que Alpine pone con Plasma. Usar PulseAudio hace que las actualizaciones lo mantengan en vez de cambiarlo.
+- Si al instalar `apk` eligió `pipewire-pulse` (pasó en una instalación de Lázaro Linux sin internet), el script lo cambia al PulseAudio real y deja `!pipewire-pulse` en `/etc/apk/world` para que no vuelva.
+- Si alguien pidió PipeWire a mano (`pipewire-pulse` en `/etc/apk/world`, también con versión), se respeta. Para pedirlo después: `doas apk add pipewire-pulse`, que reemplaza el `!pipewire-pulse`.
 
-En Alpine, el paquete real `pulseaudio` y `pipewire-pulse` se excluyen entre sí. Hoy, al instalar Plasma, Alpine elige PulseAudio, y PipeWire corre al lado para compartir pantalla. Respetar lo instalado evita que el script contradiga a Alpine si algún día cambia su elección.
-
-Alpine arranca PipeWire con un lanzador automático que marcó como obsoleto. Si en una versión futura desaparece, el log indica cómo activarlo con los servicios de usuario de OpenRC (`rc-update -U add pipewire`).
+Desde Alpine 3.25 PipeWire ya no arranca solo al iniciar sesión: Alpine quitó su lanzador automático y hay que activarlo como servicio de usuario de OpenRC (`rc-update -U add pipewire`, `wireplumber` y `pipewire-pulse`, para cada usuario). Si se eligió PipeWire a mano y falta el lanzador, el log indica cómo activarlo.
 
 Luego instala los indicadores de red y volumen de cada escritorio:
 
@@ -591,7 +590,7 @@ Revisión hecha en octubre de 2026 contra los repositorios reales de Alpine (ver
 - **apk-tools 3** (desde 3.23) acepta todas las órdenes que usa el script y el botón.
 - **/usr-merge** (convertir `/bin`, `/sbin` y `/lib` en enlaces a `/usr`): estaba previsto para 3.23, se pospuso, y será obligatorio en una versión futura (Alpine mencionó 3.26 o 3.27). El script no escribe en esas carpetas. Cuando llegue, conviene leer las notas de esa versión antes de usar el cambio de versión del botón.
 - **Wayland:** en Alpine, Plasma solo tiene sesión Wayland desde 3.22 y GNOME desde 3.24; edge ya trae Plasma 6.8. Sway es solo Wayland. MATE y LXQt siguen en Xorg, y XFCE también, salvo su variante Wayland (con greetd). Por eso el teclado se configura en ambos.
-- **PipeWire:** Alpine marcó como obsoleto su lanzador automático en favor de los servicios de usuario de OpenRC. El script detecta si falta y avisa.
+- **PipeWire:** Alpine 3.25 quitó su lanzador automático en favor de los servicios de usuario de OpenRC. Por eso el script usa PulseAudio (ver Bloque 11); con PipeWire pedido a mano, detecta si falta el lanzador y avisa.
 
 ## Limitaciones conocidas
 
@@ -658,7 +657,7 @@ Cambios importantes respecto a versiones anteriores del script, para quien venga
 - **Revisión general:** el firmware de Bluetooth y de WiFi ya no se instala si no hay adaptador; greetd se reconoce como pantalla de inicio; la salida de `apk` va al registro en vez de a la pantalla; y `apk_vigilado` corta y reintenta (hasta 3 veces) las descargas que pasan 2 minutos sin avanzar, que antes podían dejar el script detenido indefinidamente (ver Bloque 4).
 - **Modo seguro de NVIDIA:** escribía `20-nouveau-safe.conf`, que pedía a Xorg usar el driver `nouveau` sin decir en qué tarjeta. Con el módulo bloqueado ese driver no funciona, y en un portátil híbrido Xorg lo aplicaba a la Intel: causa probable de la pantalla negra. Ya no se crea, y se borra si existe.
 - **`acpid`:** se habilitaba siempre; ahora solo sin escritorio (ver Bloque 21).
-- **Audio:** se forzaba PulseAudio; ahora se respeta el servidor que ya tenga el sistema (ver Bloque 11).
+- **Audio:** se respetaba el servidor que ya tuviera el sistema; si `apk` había elegido `pipewire-pulse`, la instalación quedaba sin sonido en Alpine 3.25 (PipeWire ya no arranca solo) y la primera actualización lo cambiaba a PulseAudio. Ahora es PulseAudio desde el principio en todos los escritorios (ver Bloque 11).
 - **Teclado:** solo se configuraba para Xorg; ahora también para Wayland (ver Bloque 9).
 - **`lsusb`:** el script daba por bueno el `lsusb` reducido de BusyBox y la detección por USB podía fallar en silencio; ahora instala `usbutils`.
 - **Paquetes:** se quitó `mesa-vulkan-radeon`, que no existe y hacía fallar la instalación en equipos AMD; `p7zip` y `ttf-dejavu` se cambiaron por sus nombres actuales, `7zip` y `font-dejavu`.
