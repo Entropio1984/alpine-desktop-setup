@@ -3955,6 +3955,11 @@ if [ -s "$candado" ] && kill -0 "$(cat "$candado")" 2>/dev/null; then exit 0; fi
             for app in $(cat "$lista"); do
                 if nice -n 10 flatpak install -y --noninteractive flathub "$app" >>"$log" 2>&1; then
                     echo "== $(date '+%F %T') instalada: $app" >>"$log"
+                    # Lazaro: Brave queda en modo Origin para las cuentas
+                    # que todavia no lo abrieron (lazaro-flatpak --brave-origin).
+                    if [ "$app" = com.brave.Browser ] && [ -x /usr/local/sbin/lazaro-flatpak ]; then
+                        /usr/local/sbin/lazaro-flatpak --brave-origin >>"$log" 2>&1 || true
+                    fi
                     grep -vx "$app" "$lista" > "$lista.tmp"; mv -f "$lista.tmp" "$lista"
                 fi
             done
