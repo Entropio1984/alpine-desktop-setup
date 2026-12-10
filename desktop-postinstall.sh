@@ -1404,11 +1404,12 @@ ajustar_dependencias() {
     # Firefox de Flathub reemplaza al de Alpine. En 32 bits (sin Flathub)
     # queda el de Alpine, para no dejar el equipo sin navegador.
     if [ "${OPT_FIREFOX_FLATPAK:-}" = "yes" ]; then
-        if flathub_disponible; then
+        _ff_arch="${ARQUITECTURA:-$(apk --print-arch 2>/dev/null)}"
+        if flathub_disponible && { [ "$_ff_arch" = x86_64 ] || [ "$_ff_arch" = aarch64 ]; }; then
             OPT_FIREFOX="no"
             OPT_FLATPAK="yes"
         else
-            log_warn "Este equipo es de 32 bits y Flathub no tiene Firefox para 32 bits: se instala el Firefox de Alpine."
+            log_warn "Flathub no tiene Firefox para este equipo ($_ff_arch): se instala el Firefox de Alpine."
             OPT_FIREFOX_FLATPAK="no"
             OPT_FIREFOX="yes"
         fi
@@ -3980,13 +3981,14 @@ if [ -s "$candado" ] && kill -0 "$(cat "$candado")" 2>/dev/null; then exit 0; fi
                 printf '%s\n' "$salida" >>"$log"
                 if [ "$rc" -eq 0 ]; then
                     echo "== $(date '+%F %T') instalada: $app" >>"$log"
-                    grep -vx "$app" "$lista" > "$lista.tmp"; mv -f "$lista.tmp" "$lista"
+                    grep -vxF "$app" "$lista" > "$lista.tmp"; mv -f "$lista.tmp" "$lista"
                 # Flathub no la tiene (p. ej. la pieza GL.nvidia de una
                 # version del controlador que no publico): reintentarla en
                 # cada encendido no sirve de nada.
-                elif printf '%s\n' "$salida" | grep -qiE 'nothing matches|no remote refs found|not found in remote|no such ref'; then
+                # Solo si el error nombra a la misma (no a una dependencia).
+                elif printf '%s\n' "$salida" | grep -iE 'nothing matches|no remote refs found|not found in remote|no such ref' | grep -qF "$(printf '%s' "$app" | sed 's|^[a-z]*/||; s|/.*||')"; then
                     echo "== $(date '+%F %T') Flathub no tiene $app: se quita de la lista" >>"$log"
-                    grep -vx "$app" "$lista" > "$lista.tmp"; mv -f "$lista.tmp" "$lista"
+                    grep -vxF "$app" "$lista" > "$lista.tmp"; mv -f "$lista.tmp" "$lista"
                 fi
             done
         fi
@@ -4484,7 +4486,7 @@ setup_flatpak() {
         if [ "${OPT_FIREFOX_FLATPAK:-no}" = "yes" ]; then
             log_warn "Se instala el Firefox de Alpine en lugar del de Flathub."
             install_pkgs firefox
-            if web_app="$(find_desktop_file firefox.desktop)"; then
+            if web_app="$(find_desktop_file firefox.desktop org.mozilla.firefox.desktop)"; then
                 set_default_app "$web_app" x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml
             fi
         fi
