@@ -91,7 +91,7 @@ Sin opciones aparece el menú. Con cualquiera de estas opciones (salvo `--usuari
 | `--destino CARPETA` | Configura el sistema instalado en esa carpeta, sin reiniciar |
 | `--ayuda` | Muestra la ayuda |
 
-Programas para `--con` y `--sin`: `impresoras`, `libreoffice`, `firefox`, `vlc`, `youtube` (YouTube ligero: pipe-viewer + mpv), `fastfetch`, `btop`, `flatpak` (tienda Flathub), `onlyoffice`, `chrome`, `brave` (estos tres por Flatpak; marcarlos activa Flatpak), `gcompat` y `actualizaciones` (botón "Actualizar el sistema", aviso de actualizaciones en la barra y, en Sway, su icono en la barra).
+Programas para `--con` y `--sin`: `impresoras`, `libreoffice`, `firefox`, `vlc`, `youtube` (YouTube ligero: pipe-viewer + mpv), `fastfetch`, `btop`, `flatpak` (tienda Flathub), `onlyoffice`, `chrome`, `brave` (estos tres por Flatpak; marcarlos activa Flatpak), `firefox-flatpak` (Firefox de Flathub en lugar del de Alpine; activa Flatpak y `--full` no lo marca: lo usa el instalador de Lázaro Linux con el controlador propietario de NVIDIA, que solo acelera las aplicaciones de Flatpak), `gcompat` y `actualizaciones` (botón "Actualizar el sistema", aviso de actualizaciones en la barra y, en Sway, su icono en la barra).
 
 Sin `--full` ni `--minimo`, se parte de las casillas premarcadas del menú. Sin escritorio, los programas gráficos se omiten aunque se pidan. Ejemplos:
 
