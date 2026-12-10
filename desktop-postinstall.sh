@@ -103,9 +103,9 @@ want() {
 # anteriores. Si se dan las dos, mandan las opciones.
 
 # Programas opcionales que se pueden marcar con --con y --sin.
-PROGRAMAS="impresoras libreoffice firefox vlc youtube fastfetch btop flatpak onlyoffice chrome brave gcompat actualizaciones"
+PROGRAMAS="impresoras libreoffice firefox firefox-flatpak vlc youtube fastfetch btop flatpak onlyoffice chrome brave gcompat actualizaciones"
 # Los que solo sirven con escritorio: sin escritorio no se instalan.
-PROGRAMAS_GRAFICOS="libreoffice firefox vlc youtube flatpak onlyoffice chrome brave"
+PROGRAMAS_GRAFICOS="libreoffice firefox firefox-flatpak vlc youtube flatpak onlyoffice chrome brave"
 
 # Nombre de la variable OPT_* de cada programa.
 programa_var() {
@@ -113,6 +113,7 @@ programa_var() {
         impresoras|cups)  echo OPT_CUPS ;;
         libreoffice)      echo OPT_LIBREOFFICE ;;
         firefox)          echo OPT_FIREFOX ;;
+        firefox-flatpak)  echo OPT_FIREFOX_FLATPAK ;;
         vlc)              echo OPT_VLC ;;
         youtube)          echo OPT_YOUTUBE ;;
         fastfetch)        echo OPT_FASTFETCH ;;
@@ -180,6 +181,10 @@ Programas para --con y --sin:
   flatpak (tienda Flathub), onlyoffice, chrome, brave (estos tres por
   Flatpak; marcarlos activa Flatpak), gcompat, actualizaciones (boton
   "Actualizar el sistema" y aviso de actualizaciones).
+  firefox-flatpak: Firefox de Flathub en vez del de Alpine (activa
+  Flatpak). Sirve con el controlador propietario de NVIDIA, que solo da
+  aceleracion 3D y de video a las aplicaciones de Flatpak. --full no lo
+  marca.
   Sin --full ni --minimo, se parte de las casillas premarcadas del menu.
   Sin escritorio, los programas graficos se omiten.
 
@@ -1318,6 +1323,7 @@ menu_defaults() {
     : "${OPT_CUPS:=yes}"
     : "${OPT_LIBREOFFICE:=yes}"
     : "${OPT_FIREFOX:=yes}"
+    : "${OPT_FIREFOX_FLATPAK:=no}"
     : "${OPT_VLC:=no}"
     : "${OPT_YOUTUBE:=no}"
     : "${OPT_FASTFETCH:=no}"
@@ -1333,6 +1339,9 @@ menu_defaults() {
 # mismo valor. Teclado y NVIDIA quedan como en el menu.
 opciones_base() {
     for _p in $PROGRAMAS; do
+        # No es un programa mas sino otra forma de instalar Firefox:
+        # --full deja el de Alpine.
+        [ "$_p" != firefox-flatpak ] || continue
         _var="$(programa_var "$_p")"
         eval "[ -n \"\${$_var:-}\" ] || $_var=$1"
     done
@@ -1392,6 +1401,19 @@ flathub_disponible() {
 #  - Las aplicaciones de Flathub necesitan Flatpak.
 #  - Sin escritorio, los programas graficos no sirven: no se instalan.
 ajustar_dependencias() {
+    # Firefox de Flathub reemplaza al de Alpine. En 32 bits (sin Flathub)
+    # queda el de Alpine, para no dejar el equipo sin navegador.
+    if [ "${OPT_FIREFOX_FLATPAK:-}" = "yes" ]; then
+        _ff_arch="${ARQUITECTURA:-$(apk --print-arch 2>/dev/null)}"
+        if flathub_disponible && { [ "$_ff_arch" = x86_64 ] || [ "$_ff_arch" = aarch64 ]; }; then
+            OPT_FIREFOX="no"
+            OPT_FLATPAK="yes"
+        else
+            log_warn "Flathub no tiene Firefox para este equipo ($_ff_arch): se instala el Firefox de Alpine."
+            OPT_FIREFOX_FLATPAK="no"
+            OPT_FIREFOX="yes"
+        fi
+    fi
     if ! flathub_disponible; then
         _omitidos=""
         for _p in flatpak onlyoffice chrome brave; do
@@ -1537,6 +1559,7 @@ menu_summary() {
     [ "$OPT_BTOP" = "yes" ]            && summary="$summary\n  - Btop"
     [ "$OPT_LIBREOFFICE" = "yes" ]     && summary="$summary\n  - LibreOffice"
     [ "$OPT_FIREFOX" = "yes" ]         && summary="$summary\n  - Firefox"
+    [ "${OPT_FIREFOX_FLATPAK:-no}" = "yes" ] && summary="$summary\n  - Firefox (Flathub)"
     [ "$OPT_VLC" = "yes" ]             && summary="$summary\n  - VLC"
     [ "$OPT_YOUTUBE" = "yes" ]         && summary="$summary\n  - YouTube ligero"
     [ "$OPT_FLATPAK" = "yes" ]         && summary="$summary\n  - Flatpak/Flathub"
@@ -3953,9 +3976,19 @@ if [ -s "$candado" ] && kill -0 "$(cat "$candado")" 2>/dev/null; then exit 0; fi
         echo "== $(date '+%F %T') intento $intento: $(tr '\n' ' ' < "$lista")" >>"$log"
         if flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo >>"$log" 2>&1; then
             for app in $(cat "$lista"); do
-                if nice -n 10 flatpak install -y --noninteractive flathub "$app" >>"$log" 2>&1; then
+                salida=$(nice -n 10 flatpak install -y --noninteractive flathub "$app" 2>&1)
+                rc=$?
+                printf '%s\n' "$salida" >>"$log"
+                if [ "$rc" -eq 0 ]; then
                     echo "== $(date '+%F %T') instalada: $app" >>"$log"
-                    grep -vx "$app" "$lista" > "$lista.tmp"; mv -f "$lista.tmp" "$lista"
+                    grep -vxF "$app" "$lista" > "$lista.tmp"; mv -f "$lista.tmp" "$lista"
+                # Flathub no la tiene (p. ej. la pieza GL.nvidia de una
+                # version del controlador que no publico): reintentarla en
+                # cada encendido no sirve de nada.
+                # Solo si el error nombra a la misma (no a una dependencia).
+                elif printf '%s\n' "$salida" | grep -iE 'nothing matches|no remote refs found|not found in remote|no such ref' | grep -qF "$(printf '%s' "$app" | sed 's|^[a-z]*/||; s|/.*||')"; then
+                    echo "== $(date '+%F %T') Flathub no tiene $app: se quita de la lista" >>"$log"
+                    grep -vxF "$app" "$lista" > "$lista.tmp"; mv -f "$lista.tmp" "$lista"
                 fi
             done
         fi
@@ -4373,7 +4406,13 @@ XSCREENSAVER
     fi
 
     # --- Navegador ---
-    if want OPT_FIREFOX "¿Deseas instalar el navegador Firefox?"; then
+    # Firefox de Flathub (firefox-flatpak): lo instala setup_flatpak. Se
+    # deja ya como predeterminado: Flatpak publica su .desktop en
+    # /var/lib/flatpak/exports, que esta en XDG_DATA_DIRS.
+    if [ "${OPT_FIREFOX_FLATPAK:-no}" = "yes" ]; then
+        set_default_app org.mozilla.firefox.desktop x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml
+        log_ok "Navegador predeterminado: Firefox de Flathub (org.mozilla.firefox.desktop)."
+    elif want OPT_FIREFOX "¿Deseas instalar el navegador Firefox?"; then
         install_pkgs firefox
         if web_app="$(find_desktop_file firefox.desktop org.mozilla.firefox.desktop)"; then
             set_default_app "$web_app" x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml
@@ -4442,6 +4481,15 @@ setup_flatpak() {
 
     if ! command -v flatpak >/dev/null 2>&1; then
         log_warn "flatpak no quedó instalado. Verifica el repositorio 'community'. Se omite esta sección."
+        # Sin Flatpak no hay Firefox de Flathub: el de Alpine, para no
+        # dejar el equipo sin navegador.
+        if [ "${OPT_FIREFOX_FLATPAK:-no}" = "yes" ]; then
+            log_warn "Se instala el Firefox de Alpine en lugar del de Flathub."
+            install_pkgs firefox
+            if web_app="$(find_desktop_file firefox.desktop org.mozilla.firefox.desktop)"; then
+                set_default_app "$web_app" x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml
+            fi
+        fi
         return 0
     fi
     # El paquete de Alpine deja el repositorio de flatpak sin state/ (ver
@@ -4485,6 +4533,12 @@ setup_flatpak() {
         :
     else
         log_warn "No se pudo agregar el repositorio Flathub ahora (¿sin internet?)."
+    fi
+
+    # Firefox de Flathub (firefox-flatpak, en vez del de Alpine): primero,
+    # para que sea lo primero que llegue si queda pendiente.
+    if [ "${OPT_FIREFOX_FLATPAK:-no}" = "yes" ]; then
+        flatpak_app org.mozilla.firefox "Firefox"
     fi
 
     if want OPT_ONLYOFFICE "¿Deseas instalar OnlyOffice Desktop Editors vía Flatpak?"; then
